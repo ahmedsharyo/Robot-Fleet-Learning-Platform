@@ -1,6 +1,6 @@
 # Robot Fleet Learning Platform
 
-A local, small-scale robotics learning platform for scheduling simulator and learning work, validating trajectory data, and tracking model artifacts. It targets native Apple Silicon CPU execution. It is an engineering prototype, not a production fleet system or sim-to-real stack.
+A local, small-scale robotics learning platform for scheduling simulator and learning work, validating trajectory data, and tracking model artifacts. CPU remains the default; PyTorch training can optionally use native Apple Silicon MPS or NVIDIA CUDA. It is an engineering prototype, not a production fleet system or sim-to-real stack.
 
 ## Architecture
 
@@ -29,7 +29,27 @@ make test
 make up
 ```
 
-The Python worker image installs Gymnasium MuJoCo support and a CPU PyTorch build. On macOS, native MuJoCo can be faster and easier to diagnose than Docker Desktop; install requirements in `.venv`, start the orchestrator with `cd orchestrator && go run ./cmd/server`, and start a worker with `PYTHONPATH=. .venv/bin/python -m workers.simulation.worker`. The worker collection job is deliberately labeled `random-baseline`, not expert data.
+The default Python worker image installs Gymnasium MuJoCo support and PyTorch, and uses CPU unless an accelerator is selected. On macOS, native MuJoCo can be faster and easier to diagnose than Docker Desktop; install requirements in `.venv`, start the orchestrator with `cd orchestrator && go run ./cmd/server`, and start a worker with `PYTHONPATH=. .venv/bin/python -m workers.simulation.worker`. The worker collection job is deliberately labeled `random-baseline`, not expert data.
+
+### Optional GPU training
+
+On an Apple Silicon Mac, install the normal requirements and run trainers natively. `--device auto` selects MPS when PyTorch reports it available, then falls back to CPU. MuJoCo simulation remains CPU based:
+
+```bash
+make setup
+PYTHONPATH=. .venv/bin/python -m learning.bc.train DATASET_PATH ./artifacts/bc.pt --device auto
+PYTHONPATH=. .venv/bin/python -m learning.ppo.train --env Reacher-v5 --steps 20000 --output ./artifacts/ppo.pt --device auto
+```
+
+For an NVIDIA CUDA Linux host with NVIDIA Container Toolkit configured, start the optional Compose profile:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile gpu up --build
+```
+
+Run BC or PPO in that CUDA-enabled image with `docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile gpu run --rm simulation-worker python -m learning.bc.train DATASET_PATH /workspace/artifacts/bc.pt --device cuda` (replace the module/arguments for PPO). Set `TORCH_CUDA_INDEX_URL` at build time if the host requires a different PyTorch CUDA wheel channel. CUDA containers require a supported NVIDIA host and driver; Docker Desktop on macOS does not expose the M2 GPU as CUDA. The [PyTorch installer](https://pytorch.org/get-started/locally/) lists supported wheel channels, and [Docker Compose GPU support](https://docs.docker.com/compose/how-tos/gpu-support/) documents host prerequisites.
+
+Acceleration applies to PyTorch model training. The current distributed worker does not yet dispatch BC/PPO jobs itself, so the commands above run the trainers directly in the worker image. Exact speedups depend on model size and hardware; no GPU benchmark is claimed.
 
 In another terminal:
 
@@ -55,6 +75,7 @@ Not yet complete: generated protobuf clients and a live gRPC server, resource-aw
 | `make test` | Run Go race tests and pytest |
 | `make lint` | Go vet and Python bytecode compile |
 | `make up` / `make down` | Start/stop local services |
+| `make up-gpu` | Start the optional NVIDIA CUDA Compose profile |
 | `make demo` | Submit a two-episode baseline collection job |
 | `make benchmark` | Measure basic scheduler API overhead |
 

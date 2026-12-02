@@ -1,7 +1,7 @@
 SHELL := /bin/sh
 PYTHON ?= python3
 GO ?= go
-.PHONY: setup setup-python setup-go proto test test-go test-python lint up down demo benchmark report
+.PHONY: setup setup-python setup-go proto test test-go test-python lint up up-gpu down demo benchmark report
 setup: setup-go setup-python
 setup-go:
 	cd orchestrator && $(GO) mod download
@@ -23,6 +23,8 @@ lint:
 	$(PYTHON) -m compileall -q datasets workers learning benchmarks
 up:
 	docker compose up --build
+up-gpu:
+	docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile gpu up --build
 down:
 	docker compose down
 demo:

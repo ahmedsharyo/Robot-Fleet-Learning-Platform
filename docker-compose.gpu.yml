@@ -1,0 +1,19 @@
+services:
+  simulation-worker:
+    profiles: [gpu]
+    build:
+      context: .
+      dockerfile: workers/Dockerfile.gpu
+      args:
+        TORCH_CUDA_INDEX_URL: ${TORCH_CUDA_INDEX_URL:-https://download.pytorch.org/whl/cu128}
+    environment:
+      FLEET_URL: http://orchestrator:8080
+      FLEET_ARTIFACTS: /workspace/artifacts
+      TORCH_DEVICE: cuda
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

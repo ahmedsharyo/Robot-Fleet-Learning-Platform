@@ -1,0 +1,15 @@
+FROM python:3.11-slim
+WORKDIR /app
+RUN apt-get update && apt-get install -y --no-install-recommends gcc g++ libgl1 libosmesa6 libglfw3 && rm -rf /var/lib/apt/lists/*
+COPY requirements-core.txt ./requirements-core.txt
+RUN pip install --no-cache-dir -r requirements-core.txt
+# Override TORCH_CUDA_INDEX_URL at build time to match the CUDA runtime/driver
+# supported by the host. The default is the PyTorch CUDA 12.8 wheel channel.
+ARG TORCH_CUDA_INDEX_URL=https://download.pytorch.org/whl/cu128
+RUN pip install --no-cache-dir --index-url ${TORCH_CUDA_INDEX_URL} torch
+COPY datasets ./datasets
+COPY workers ./workers
+COPY learning ./learning
+COPY benchmarks ./benchmarks
+ENV PYTHONPATH=/app PYTHONUNBUFFERED=1 TORCH_DEVICE=cuda
+CMD ["python", "-m", "workers.simulation.worker"]
